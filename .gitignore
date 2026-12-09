@@ -1,0 +1,13 @@
+
+# Gradle cache and build output
+.gradle/
+build/
+
+# IntelliJ IDEA files
+.idea/
+*.iml
+out/
+
+# Operating system files
+.DS_Store
+Thumbs.db
