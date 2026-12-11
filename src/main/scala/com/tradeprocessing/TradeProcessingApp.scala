@@ -4,15 +4,19 @@ package com.tradeprocessing
 import com.tradeprocessing.input.ConsoleTradeInput
 import com.tradeprocessing.input.ConsoleSearchInput
 import com.tradeprocessing.controller.TradeController
-import com.tradeprocessing.model.{Trade, TradeResponse, ProcessingStatus}
-import scala.io.StdIn
+import com.tradeprocessing.model.{Trade, TradeResponse}
 import com.tradeprocessing.messaging.AmpsRuntime
 import com.tradeprocessing.messaging.AmpsPublisher
+
+import scala.io.StdIn
+import scala.util.Try
 
 object TradeProcessingApp {
 
   def main(args: Array[String]): Unit = {
+
     AmpsRuntime.start()
+
     var running = true
 
     println("======================================")
@@ -22,11 +26,12 @@ object TradeProcessingApp {
     while (running) {
 
       println("\n========== MAIN MENU ==========")
-      println("1. Insert Trade")
-      println("2. Retrieve All Trades")
-      println("3. Search Trades")
-      println("4. Insert and Retrieve")
-      println("5. Exit")
+      println("1. Insert One Trade")
+      println("2. Insert Multiple Trades")
+      println("3. Retrieve All Trades")
+      println("4. Search Trades")
+      println("5. Insert and Retrieve")
+      println("6. Exit")
       println("===============================")
 
       print("Choose an option: ")
@@ -37,45 +42,124 @@ object TradeProcessingApp {
           insertTrade()
 
         case "2" =>
-          retrieveAllTrades()
+          insertMultipleTrades()
 
         case "3" =>
-          searchTrades()
+          retrieveAllTrades()
 
         case "4" =>
-          insertAndRetrieve()
+          searchTrades()
 
         case "5" =>
+          insertAndRetrieve()
+
+        case "6" =>
           running = false
           println("Exiting Trade Processing System...")
 
         case _ =>
-          println("Invalid choice. Please select 1 to 5.")
+          println("Invalid choice. Please select 1 to 6.")
       }
     }
 
     println("Application closed.")
   }
 
+  // Insert one trade.
   private def insertTrade(): Unit = {
 
-    val (symbol, quantity, price, side, status) =
-      ConsoleTradeInput.readTradeDetails()
+    val details = ConsoleTradeInput.readTradeDetails()
 
-    AmpsPublisher.publishTrade(
-      symbol, quantity, price, side, status
-    ) match {
+    publishTradeDetails(List(details))
+  }
 
-      case Right(tradeId) =>
-        println(s"\nTrade $tradeId successfully submitted to AMPS.")
+  // Insert multiple trades.
+  private def insertMultipleTrades(): Unit = {
 
-      case Left(error) =>
-        println("\nTrade submission failed: " + error)
+    readTradeCount() match {
+
+      case Some(count) =>
+
+        println(s"\nYou will now enter details for $count trades.")
+
+        val trades = List.tabulate(count) { index =>
+
+          println(s"\n========== TRADE ${index + 1} ==========")
+
+          ConsoleTradeInput.readTradeDetails()
+        }
+
+        publishTradeDetails(trades)
+
+      case None =>
+        println("Trade insertion cancelled.")
     }
   }
+
+  // Read and validate the number of trades.
+  private def readTradeCount(): Option[Int] = {
+
+    var count: Option[Int] = None
+    var inputEnded = false
+
+    while (count.isEmpty && !inputEnded) {
+
+      print("How many trades do you want to insert? ")
+
+      Option(StdIn.readLine()) match {
+
+        case Some(input) =>
+
+          Try(input.trim.toInt).toOption.filter(_ > 0) match {
+
+            case Some(value) =>
+              count = Some(value)
+
+            case None =>
+              println("Invalid count. Enter a whole number greater than zero.")
+          }
+
+        case None =>
+          inputEnded = true
+      }
+    }
+
+    count
+  }
+
+  // Common method used by both single and multiple insertion.
+  private def publishTradeDetails(
+                                   trades: List[AmpsPublisher.TradeDetails]
+                                 ): Unit = {
+
+    val results = AmpsPublisher.publishTrades(trades)
+
+    println("\n========== PUBLISH RESULTS ==========")
+
+    results.zipWithIndex.foreach {
+
+      case (Right(tradeId), index) =>
+        println(s"Trade ${index + 1}: $tradeId successfully submitted to AMPS.")
+
+      case (Left(error), index) =>
+        println(s"Trade ${index + 1} failed: $error")
+    }
+
+    val successful = results.count(_.isRight)
+    val failed = results.count(_.isLeft)
+
+    println("-------------------------------------")
+    println(s"Total trades     : ${results.size}")
+    println(s"Successfully sent: $successful")
+    println(s"Failed           : $failed")
+    println("=====================================")
+  }
+
+  // Retrieve all trades.
   private def retrieveAllTrades(): Unit = {
 
     TradeController.handleGetAllTrades() match {
+
       case Right(trades) =>
         displayTrades(trades)
 
@@ -84,12 +168,13 @@ object TradeProcessingApp {
     }
   }
 
+  // Search trades using entered criteria.
   private def searchTrades(): Unit = {
 
-    val criteria =
-      ConsoleSearchInput.readSearchCriteria()
+    val criteria = ConsoleSearchInput.readSearchCriteria()
 
     TradeController.handleSearchTrades(criteria) match {
+
       case Right(trades) =>
         displayTrades(trades)
 
@@ -98,6 +183,7 @@ object TradeProcessingApp {
     }
   }
 
+  // Insert one trade and then retrieve trades.
   private def insertAndRetrieve(): Unit = {
 
     insertTrade()
@@ -109,6 +195,7 @@ object TradeProcessingApp {
     print("Choose an option: ")
 
     StdIn.readLine() match {
+
       case "1" =>
         retrieveAllTrades()
 
@@ -129,15 +216,19 @@ object TradeProcessingApp {
     println("===================================")
   }
 
+  // Display retrieved trades.
   private def displayTrades(trades: List[Trade]): Unit = {
 
     if (trades.isEmpty) {
+
       println("\nNo matching trades found.")
+
     } else {
 
       println(s"\nTotal trades found: ${trades.size}")
 
       trades.foreach { trade =>
+
         println("--------------------------------------")
         println(s"Trade ID : ${trade.tradeId}")
         println(s"Symbol   : ${trade.symbol}")
