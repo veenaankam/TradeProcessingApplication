@@ -4,3 +4,28 @@
  * This is a general purpose Gradle build.
  * Learn more about Gradle by exploring our Samples at https://docs.gradle.org/8.14.3/samples
  */
+plugins {
+    id 'scala'
+}
+
+group = 'com.tradeprocessing'
+version = '1.0-SNAPSHOT'
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    implementation 'org.scala-lang:scala-library:2.13.18'
+    implementation 'com.fasterxml.jackson.core:jackson-databind:2.18.3'
+    implementation 'com.fasterxml.jackson.module:jackson-module-scala_2.13:2.18.3'
+    implementation 'com.microsoft.sqlserver:mssql-jdbc:13.6.2.jre11'
+    runtimeOnly 'com.microsoft.sqlserver:mssql-jdbc_auth:13.6.2.x64'
+    implementation files('libs/amps_client.jar')
+}
+
+tasks.withType(JavaExec).configureEach {
+    jvmArgs(
+            "-Djava.library.path=C:/Users/Admin/.gradle/caches/modules-2/files-2.1/com.microsoft.sqlserver/mssql-jdbc_auth/13.6.2.x64/b3936959df58860d01f2dd1151567123c58d4e12"
+    )
+}
