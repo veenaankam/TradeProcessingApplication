@@ -3,7 +3,6 @@ package com.tradeprocessing.input
 
 import scala.io.StdIn
 import scala.util.Try
-import scala.util.Try
 
 object ConsoleTradeInput {
 
@@ -18,7 +17,9 @@ object ConsoleTradeInput {
     while (quantity.isEmpty) {
       val input = readText("Quantity: ")
 
-      Try(input.trim.toInt) match {
+      val parsed: Try[Int] = Try(input.trim.toInt)
+
+      parsed match {
         case scala.util.Success(value) if value > 0 =>
           quantity = Some(value)
 
@@ -36,7 +37,9 @@ object ConsoleTradeInput {
     while (price.isEmpty) {
       val input = readText("Price: ")
 
-      Try(BigDecimal(input.trim)) match {
+      val parsed: Try[BigDecimal] = Try(BigDecimal(input.trim))
+
+      parsed match {
         case scala.util.Success(value) if value > 0 =>
           price = Some(value)
 
