@@ -39,43 +39,6 @@ object TradeRepository {
   }
 
 
-  def createAndInsertTrade(
-                            symbol: String,
-                            quantity: Int,
-                            price: BigDecimal,
-                            side: String,
-                            status: String
-                          ): Either[String, Trade] = {
-
-    generateTradeId() match {
-
-      case Right(tradeId) =>
-
-        val trade = Trade(
-          tradeId = tradeId,
-          symbol = symbol,
-          quantity = quantity,
-          price = price,
-          side = side,
-          status = status
-        )
-
-        insertTrade(trade) match {
-
-          case Right(_) =>
-            Right(trade)
-
-          case Left(error) =>
-            Left(error)
-        }
-
-      case Left(error) =>
-        Left(error)
-    }
-  }
-
-
-
   def insertTrade(trade: Trade): Either[String, Unit] = {
 
     val sql =

@@ -9,40 +9,6 @@ import com.tradeprocessing.model.TradeSearchCriteria
 object TradeService {
 
 
-  def processTradeDetails(
-                           symbol: String,
-                           quantity: Int,
-                           price: BigDecimal,
-                           side: String,
-                           status: String
-                         ): TradeResponse = {
-
-    TradeRepository.generateTradeId() match {
-
-      case Right(tradeId) =>
-
-        val trade = Trade(
-          tradeId = tradeId,
-          symbol = symbol,
-          quantity = quantity,
-          price = price,
-          side = side,
-          status = status
-        )
-
-        processTrade(trade)
-
-      case Left(errorMessage) =>
-
-        TradeResponse(
-          tradeId = "UNKNOWN",
-          status = ProcessingStatus.FAILED,
-          message = errorMessage
-        )
-    }
-  }
-
-
   def processTrade(trade: Trade): TradeResponse = {
 
     TradeValidator.validate(trade) match {

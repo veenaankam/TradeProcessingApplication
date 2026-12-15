@@ -207,15 +207,6 @@ object TradeProcessingApp {
     }
   }
 
-  private def displayResponse(response: TradeResponse): Unit = {
-
-    println("\n========== INSERT RESULT ==========")
-    println(s"Trade ID : ${response.tradeId}")
-    println(s"Status   : ${response.status}")
-    println(s"Message  : ${response.message}")
-    println("===================================")
-  }
-
   // Display retrieved trades.
   private def displayTrades(trades: List[Trade]): Unit = {
 

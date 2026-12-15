@@ -118,17 +118,6 @@ object AmpsPublisher {
     }
   }
 
-  // Compatibility method for existing single-trade callers.
-  def publishTrade(
-                    symbol: String,
-                    quantity: Int,
-                    price: BigDecimal,
-                    side: String,
-                    status: String
-                  ): Either[String, String] = {
-
-    publishTrades(List((symbol, quantity, price, side, status))).head
-  }
 
   // Standalone testing entry point.
   def main(args: Array[String]): Unit = {
