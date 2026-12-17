@@ -12,3 +12,4 @@ out/
 .DS_Store
 Thumbs.db
 libs/amps_client.jar
+trades_100k.csv
