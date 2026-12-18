@@ -13,3 +13,6 @@ out/
 Thumbs.db
 libs/amps_client.jar
 trades_100k.csv
+trades_100k_new.csv
+trades_100k_performance.csv
+trades_100k_test.csv
