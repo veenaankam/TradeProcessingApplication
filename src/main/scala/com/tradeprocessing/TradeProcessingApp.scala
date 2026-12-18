@@ -35,7 +35,7 @@ object TradeProcessingApp {
       println("3. Retrieve All Trades")
       println("4. Search Trades")
       println("5. Insert and Retrieve")
-      println("6. Process CSV File (100,000 Trades)")
+      println("6. Process CSV File")
       println("7. Exit")
       println("===============================")
 
