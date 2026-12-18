@@ -31,7 +31,14 @@ object TradeValidator {
       Left("Status must be NEW")
 
     } else {
-      Right(trade)
+      Right(
+        trade.copy(
+          tradeId = trade.tradeId.trim,
+          symbol = trade.symbol.trim.toUpperCase,
+          side = trade.side.trim.toUpperCase,
+          status = trade.status.trim.toUpperCase
+        )
+      )
     }
   }
 }

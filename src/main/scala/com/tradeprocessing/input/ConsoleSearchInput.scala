@@ -14,8 +14,35 @@ object ConsoleSearchInput {
       .filter(_.nonEmpty)
   }
 
-  private def readOptionalQuantity(): Option[Int] = {
+  private def readOptionalId(): Option[Long] = {
+    var id: Option[Long] = None
+    var completed = false
 
+    while (!completed) {
+      val input = readOptionalText(
+        "Database ID (press Enter to skip): "
+      )
+
+      input match {
+        case None =>
+          completed = true
+
+        case Some(value) =>
+          Try(value.toLong) match {
+            case scala.util.Success(number) if number > 0 =>
+              id = Some(number)
+              completed = true
+
+            case _ =>
+              println("Enter a valid positive database ID.")
+          }
+      }
+    }
+
+    id
+  }
+
+  private def readOptionalQuantity(): Option[Int] = {
     var quantity: Option[Int] = None
     var completed = false
 
@@ -49,6 +76,7 @@ object ConsoleSearchInput {
     println("Enter the fields you want to search.")
     println("Press Enter to skip any field.\n")
 
+    val id = readOptionalId()
     val tradeId = readOptionalText("Trade ID: ")
     val symbol = readOptionalText("Symbol: ")
     val quantity = readOptionalQuantity()
@@ -56,6 +84,7 @@ object ConsoleSearchInput {
     val status = readOptionalText("Status (NEW): ")
 
     TradeSearchCriteria(
+      id = id,
       tradeId = tradeId,
       symbol = symbol,
       quantity = quantity,

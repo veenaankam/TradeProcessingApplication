@@ -4,50 +4,83 @@ package com.tradeprocessing.messaging
 import scala.concurrent.{ExecutionContext, Future, Promise, Await}
 import scala.concurrent.duration._
 import java.util.concurrent.Executors
+import scala.util.{Success, Failure}
+import scala.util.control.NonFatal
 
 object AmpsRuntime {
 
-  private val executionContext =
-    ExecutionContext.fromExecutorService(
-      Executors.newFixedThreadPool(2)
-    )
+  // Two threads run the blocking subscribers.
+  // Additional threads handle Future coordination and callbacks.
+  private val executorService =
+    Executors.newFixedThreadPool(4)
+
+  private implicit val executionContext: ExecutionContext =
+    ExecutionContext.fromExecutorService(executorService)
 
   def start(): Unit = {
 
     println("\nStarting AMPS subscribers...")
 
-    // Create readiness promises
     val tradeSubscriberReady = Promise[Unit]()
     val responseSubscriberReady = Promise[Unit]()
 
-    // Start trade subscriber in background
-    Future {
-      AmpsSubscriber.start(tradeSubscriberReady)
-    }(executionContext)
-
-    // Start response subscriber in background
-    Future {
-      AmpsResponseSubscriber.start(responseSubscriberReady)
-    }(executionContext)
-
-    // Wait until both subscribers are ready
     try {
 
-      Await.result(
-        tradeSubscriberReady.future,
-        30.seconds
-      )
+      // Start the trade subscriber.
+      val tradeSubscriberFuture = Future {
+        AmpsSubscriber.start(tradeSubscriberReady)
+      }
 
-      Await.result(
-        responseSubscriberReady.future,
-        30.seconds
-      )
+      // Start the response subscriber.
+      val responseSubscriberFuture = Future {
+        AmpsResponseSubscriber.start(responseSubscriberReady)
+      }
+
+      // Wait until both subscribers are ready.
+      val bothReady = for {
+        _ <- tradeSubscriberReady.future
+        _ <- responseSubscriberReady.future
+      } yield ()
+
+      // A failure before readiness is propagated through its Promise.
+      Await.result(bothReady, 30.seconds)
 
       println("\nBoth AMPS subscribers are ready!")
 
+      // Monitor the trade subscriber.
+      tradeSubscriberFuture.onComplete {
+        case Success(_) =>
+          println("Trade subscriber has stopped.")
+
+        case Failure(exception) =>
+          println(
+            "Trade subscriber terminated unexpectedly: " +
+              exception.getMessage
+          )
+      }
+
+      // Monitor the response subscriber.
+      responseSubscriberFuture.onComplete {
+        case Success(_) =>
+          println("Response subscriber has stopped.")
+
+        case Failure(exception) =>
+          println(
+            "Response subscriber terminated unexpectedly: " +
+              exception.getMessage
+          )
+      }
+
     } catch {
-      case exception: Exception =>
-        println("AMPS subscriber startup failed: " + exception.getMessage)
+      case NonFatal(exception) =>
+
+        println(
+          "AMPS subscriber startup failed: " +
+            exception.getMessage
+        )
+
+        executorService.shutdownNow()
+
         throw exception
     }
   }

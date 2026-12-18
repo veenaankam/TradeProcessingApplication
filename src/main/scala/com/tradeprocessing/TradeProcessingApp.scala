@@ -4,9 +4,10 @@ package com.tradeprocessing
 import com.tradeprocessing.input.ConsoleTradeInput
 import com.tradeprocessing.input.ConsoleSearchInput
 import com.tradeprocessing.controller.TradeController
-import com.tradeprocessing.model.{Trade, TradeResponse}
+import com.tradeprocessing.model.Trade
 import com.tradeprocessing.messaging.AmpsRuntime
 import com.tradeprocessing.messaging.AmpsPublisher
+import com.tradeprocessing.messaging.CsvAmpsRuntime
 
 import scala.io.StdIn
 import scala.util.Try
@@ -15,6 +16,7 @@ object TradeProcessingApp {
 
   def main(args: Array[String]): Unit = {
 
+    // Start the regular AMPS subscribers for console operations.
     AmpsRuntime.start()
 
     var running = true
@@ -31,7 +33,8 @@ object TradeProcessingApp {
       println("3. Retrieve All Trades")
       println("4. Search Trades")
       println("5. Insert and Retrieve")
-      println("6. Exit")
+      println("6. Process CSV File (100,000 Trades)")
+      println("7. Exit")
       println("===============================")
 
       print("Choose an option: ")
@@ -54,11 +57,14 @@ object TradeProcessingApp {
           insertAndRetrieve()
 
         case "6" =>
+          processCsvFile()
+
+        case "7" =>
           running = false
           println("Exiting Trade Processing System...")
 
         case _ =>
-          println("Invalid choice. Please select 1 to 6.")
+          println("Invalid choice. Please select 1 to 7.")
       }
     }
 
@@ -127,7 +133,7 @@ object TradeProcessingApp {
     count
   }
 
-  // Common method used by both single and multiple insertion.
+  // Common method used by single and multiple insertion.
   private def publishTradeDetails(
                                    trades: List[AmpsPublisher.TradeDetails]
                                  ): Unit = {
@@ -207,7 +213,33 @@ object TradeProcessingApp {
     }
   }
 
-  // Display retrieved trades.
+  // Process the 100,000-record CSV file.
+  private def processCsvFile(): Unit = {
+
+    val filePath = "trades_100k.csv"
+    val publishBatchSize = 5000
+
+    println("\n========== CSV TRADE PROCESSING ==========")
+    println(s"Input file      : $filePath")
+    println(s"Publisher batch : $publishBatchSize")
+
+    try {
+      CsvAmpsRuntime.start(
+        filePath,
+        publishBatchSize
+      )
+
+      println("\nCSV processing completed.")
+    } catch {
+      case exception: Exception =>
+        println("CSV processing failed: " + exception.getMessage)
+        exception.printStackTrace()
+    }
+
+    println("==========================================")
+  }
+
+  // Display retrieved trades, including the database-generated ID.
   private def displayTrades(trades: List[Trade]): Unit = {
 
     if (trades.isEmpty) {
@@ -221,12 +253,13 @@ object TradeProcessingApp {
       trades.foreach { trade =>
 
         println("--------------------------------------")
-        println(s"Trade ID : ${trade.tradeId}")
-        println(s"Symbol   : ${trade.symbol}")
-        println(s"Quantity : ${trade.quantity}")
-        println(s"Price    : ${trade.price}")
-        println(s"Side     : ${trade.side}")
-        println(s"Status   : ${trade.status}")
+        println(s"Database ID : ${trade.id.getOrElse("Not assigned")}")
+        println(s"Trade ID    : ${trade.tradeId}")
+        println(s"Symbol      : ${trade.symbol}")
+        println(s"Quantity    : ${trade.quantity}")
+        println(s"Price       : ${trade.price}")
+        println(s"Side        : ${trade.side}")
+        println(s"Status      : ${trade.status}")
       }
 
       println("--------------------------------------")

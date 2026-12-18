@@ -11,12 +11,25 @@ object ConsoleTradeInput {
     Option(StdIn.readLine()).getOrElse("")
   }
 
+  private def readTradeId(): String = {
+    var tradeId = ""
+
+    while (tradeId.trim.isEmpty) {
+      tradeId = readText("Trade ID: ").trim
+
+      if (tradeId.isEmpty) {
+        println("Trade ID cannot be empty. Please enter a valid Trade ID.")
+      }
+    }
+
+    tradeId
+  }
+
   private def readQuantity(): Int = {
     var quantity: Option[Int] = None
 
     while (quantity.isEmpty) {
       val input = readText("Quantity: ")
-
       val parsed: Try[Int] = Try(input.trim.toInt)
 
       parsed match {
@@ -36,7 +49,6 @@ object ConsoleTradeInput {
 
     while (price.isEmpty) {
       val input = readText("Price: ")
-
       val parsed: Try[BigDecimal] = Try(BigDecimal(input.trim))
 
       parsed match {
@@ -51,10 +63,12 @@ object ConsoleTradeInput {
     price.get
   }
 
-  def readTradeDetails(): (String, Int, BigDecimal, String, String) = {
+  def readTradeDetails():
+  (String, String, Int, BigDecimal, String, String) = {
 
     println("\n===== ENTER TRADE DETAILS =====")
 
+    val tradeId = readTradeId()
     val symbol = readText("Symbol: ")
     val quantity = readQuantity()
     val price = readPrice()
@@ -62,6 +76,7 @@ object ConsoleTradeInput {
     val status = readText("Status (NEW): ")
 
     (
+      tradeId,
       symbol,
       quantity,
       price,

@@ -3,7 +3,9 @@ package com.tradeprocessing.messaging
 
 import com.crankuptheamps.client.Client
 import com.tradeprocessing.config.AmpsConfig
+
 import scala.concurrent.Promise
+import scala.util.control.NonFatal
 
 object AmpsResponseSubscriber {
 
@@ -11,7 +13,10 @@ object AmpsResponseSubscriber {
 
     val client = new Client("TradeResponseSubscriber")
 
+    var totalResponses = 0L
+
     try {
+
       println("Connecting to AMPS...")
 
       client.connect(AmpsConfig.connectionUri)
@@ -19,38 +24,79 @@ object AmpsResponseSubscriber {
 
       println("Connected successfully!")
 
-      println(s"Subscribing to: ${AmpsConfig.outputTopic}")
+      println(
+        s"Subscribing to: ${AmpsConfig.outputTopic}"
+      )
 
-      val messageStream = client.subscribe(AmpsConfig.outputTopic)
+      val messageStream =
+        client.subscribe(AmpsConfig.outputTopic)
 
-      // Signal that the response subscriber is ready
       ready.trySuccess(())
 
-      println("Waiting for processing responses...\n")
+      println("Response subscriber is listening...\n")
 
       try {
+
         while (messageStream.hasNext()) {
 
           val message = messageStream.next()
 
-          println("========== RESPONSE RECEIVED ==========")
-          println(s"Topic   : ${message.getTopic()}")
-          println(s"Payload : ${message.getData()}")
-          println("======================================")
+          // AMPS may return null when no message arrives
+          // during the current stream read.
+          if (message != null) {
+
+            totalResponses += 1
+
+            // Avoid printing every response.
+            // Print progress after every 1,000 responses.
+            if (totalResponses % 1000 == 0) {
+
+              println(
+                s"[AMPS RESPONSE PROGRESS] " +
+                  s"Total responses received: $totalResponses"
+              )
+            }
+          }
         }
+
       } finally {
         messageStream.close()
       }
 
     } catch {
-      case exception: Exception =>
+
+      case NonFatal(exception) =>
+
         ready.tryFailure(exception)
-        println("Response subscriber error: " + exception.getMessage)
+
+        println(
+          "Response subscriber error: " +
+            exception.getMessage
+        )
+
         exception.printStackTrace()
 
+        throw exception
+
     } finally {
-      client.close()
-      println("Response subscriber client closed.")
+
+      try {
+
+        client.close()
+
+        println(
+          s"Response subscriber closed. " +
+            s"Total responses received: $totalResponses"
+        )
+
+      } catch {
+
+        case NonFatal(exception) =>
+          println(
+            "Warning while closing response subscriber: " +
+              exception.getMessage
+          )
+      }
     }
   }
 

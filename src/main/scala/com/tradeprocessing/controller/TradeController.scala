@@ -7,8 +7,6 @@ import com.tradeprocessing.model.Trade
 
 object TradeController {
 
-
-
   def handleGetAllTrades(): Either[String, List[Trade]] = {
     println("\nRetrieving all trades from database...")
 
@@ -23,5 +21,4 @@ object TradeController {
 
     TradeService.searchTrades(criteria)
   }
-
 }
