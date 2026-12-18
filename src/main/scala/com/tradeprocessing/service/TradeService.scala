@@ -160,11 +160,18 @@ object TradeService {
     }
   }
 
-  // Retrieve all trades.
+  // Retrieve all trades (existing functionality).
   def getAllTrades(): Either[String, List[Trade]] =
     TradeRepository.getAllTrades()
 
-  // Search trades.
+  // Retrieve trades page by page.
+  def getTradesPage(
+                     pageNumber: Int,
+                     pageSize: Int
+                   ): Either[String, (List[Trade], Long)] =
+    TradeRepository.getTradesPage(pageNumber, pageSize)
+
+  // Search trades (existing functionality).
   def searchTrades(
                     criteria: TradeSearchCriteria
                   ): Either[String, List[Trade]] =

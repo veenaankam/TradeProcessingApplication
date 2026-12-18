@@ -11,8 +11,8 @@ import scala.util.control.NonFatal
 
 object TradeRepository {
 
-  private val BatchSize = 500
-  private val LookupChunkSize = 1000
+  private val BatchSize = 5000
+  private val LookupChunkSize = 2000
 
   private val insertSql =
     """
@@ -96,6 +96,7 @@ object TradeRepository {
 
   // Find IDs already present in SQL Server.
   // Each lookup stays below SQL Server's 2,100 parameter limit.
+
   private def findExistingTradeIds(
                                     connection: Connection,
                                     tradeIds: List[String]
@@ -103,30 +104,82 @@ object TradeRepository {
 
     val existing = mutable.Set.empty[String]
 
-    tradeIds.distinct.grouped(LookupChunkSize).foreach { ids =>
-      val placeholders = ids.map(_ => "?").mkString(",")
+    val chunks = tradeIds.distinct.grouped(LookupChunkSize)
+
+    chunks.zipWithIndex.foreach { case (ids, chunkIndex) =>
+
+      val placeholders = List.fill(ids.size)("?").mkString(",")
       val sql =
         s"SELECT TradeId FROM dbo.Trades WHERE TradeId IN ($placeholders)"
 
-      Using.resource(connection.prepareStatement(sql)) { statement =>
-        ids.zipWithIndex.foreach {
-          case (id, index) =>
-            statement.setString(index + 1, id)
+      // 1. Measure SQL statement preparation
+      val prepareStart = System.nanoTime()
+
+      val statement = connection.prepareStatement(sql)
+
+      val prepareNanos = System.nanoTime() - prepareStart
+
+      try {
+
+        // 2. Measure parameter binding
+        val bindStart = System.nanoTime()
+
+        ids.zipWithIndex.foreach { case (id, index) =>
+          statement.setString(index + 1, id)
         }
 
-        Using.resource(statement.executeQuery()) { resultSet =>
+        val bindNanos = System.nanoTime() - bindStart
+
+        // 3. Measure query execution
+        val executeStart = System.nanoTime()
+
+        val resultSet = statement.executeQuery()
+
+        val executeNanos = System.nanoTime() - executeStart
+
+        var rowsFound = 0
+
+        try {
+
+          // 4. Measure result reading
+          val readStart = System.nanoTime()
+
           while (resultSet.next()) {
             val id = resultSet.getString(1)
+
             if (id != null) {
               existing += id.trim.toUpperCase
+              rowsFound += 1
             }
           }
+
+          val readNanos = System.nanoTime() - readStart
+
+          def seconds(nanos: Long): Double =
+            nanos / 1000000000.0
+
+          println(
+            f"[LOOKUP BREAKDOWN] Chunk ${chunkIndex + 1}%d | " +
+              f"IDs: ${ids.size}%d | Found: $rowsFound%d | " +
+              f"Prepare: ${seconds(prepareNanos)}%.3f s | " +
+              f"Bind: ${seconds(bindNanos)}%.3f s | " +
+              f"Execute: ${seconds(executeNanos)}%.3f s | " +
+              f"Read: ${seconds(readNanos)}%.3f s"
+          )
+
+        } finally {
+          resultSet.close()
         }
+
+      } finally {
+        statement.close()
       }
     }
 
     existing.toSet
   }
+
+
 
   // Execute a batch. If a duplicate appears because of a concurrent insert,
   // split only that failed batch to identify the conflicting trade.
@@ -245,10 +298,16 @@ object TradeRepository {
           }
 
           // STEP 2: Check IDs already stored in the database.
-          val existingIds = findExistingTradeIds(
-            connection,
-            uniqueEntries.map(_._2.tradeId.trim)
-          )
+          // Measure how long duplicate checking takes
+          val lookupStart = System.nanoTime()
+
+          val existingIds =
+            findExistingTradeIds(connection, uniqueEntries.map(_._2.tradeId.trim))
+
+          val lookupSeconds =
+            (System.nanoTime() - lookupStart) / 1000000000.0
+
+          println(f"[DB TIMING] Duplicate lookup: $lookupSeconds%.2f seconds")
 
           val newEntries = uniqueEntries.filter {
             case (index, trade) =>
@@ -339,6 +398,79 @@ object TradeRepository {
     } catch {
       case NonFatal(exception) =>
         Left("Failed to retrieve trades: " + exception.getMessage)
+    }
+  }
+
+  // Retrieve a single page of trades.
+  def getTradesPage(
+                     pageNumber: Int,
+                     pageSize: Int
+                   ): Either[String, (List[Trade], Long)] = {
+
+    if (pageNumber < 1)
+      return Left("Page number must be at least 1")
+
+    if (pageSize < 1)
+      return Left("Page size must be at least 1")
+
+    val offset = (pageNumber.toLong - 1L) * pageSize.toLong
+
+    val countSql =
+      "SELECT COUNT_BIG(*) AS TotalCount FROM dbo.Trades"
+
+    val pageSql =
+      """
+        |SELECT Id, TradeId, Symbol, Quantity, Price, Side, Status
+        |FROM dbo.Trades
+        |ORDER BY Id
+        |OFFSET ? ROWS FETCH NEXT ? ROWS ONLY
+        |""".stripMargin
+
+    try {
+      Using.resource(DatabaseConfig.getConnection()) { connection =>
+
+        val totalCount = Using.resource(
+          connection.prepareStatement(countSql)
+        ) { statement =>
+          Using.resource(statement.executeQuery()) { rs =>
+            rs.next()
+            rs.getLong("TotalCount")
+          }
+        }
+
+        val trades = Using.resource(
+          connection.prepareStatement(pageSql)
+        ) { statement =>
+
+          statement.setLong(1, offset)
+          statement.setInt(2, pageSize)
+          statement.setFetchSize(pageSize)
+
+          Using.resource(statement.executeQuery()) { rs =>
+            val builder = List.newBuilder[Trade]
+
+            while (rs.next()) {
+              builder += Trade(
+                tradeId = rs.getString("TradeId"),
+                symbol = rs.getString("Symbol"),
+                quantity = rs.getInt("Quantity"),
+                price = BigDecimal(rs.getBigDecimal("Price")),
+                side = rs.getString("Side"),
+                status = rs.getString("Status"),
+                id = Some(rs.getLong("Id"))
+              )
+            }
+
+            builder.result()
+          }
+        }
+
+        Right((trades, totalCount))
+      }
+
+    } catch {
+      case NonFatal(exception) =>
+        Left("Failed to retrieve trades page: " + exception.getMessage)
     }
   }
 

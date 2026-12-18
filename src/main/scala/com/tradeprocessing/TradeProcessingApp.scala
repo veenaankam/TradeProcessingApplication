@@ -14,6 +14,8 @@ import scala.util.Try
 
 object TradeProcessingApp {
 
+  private val PageSize = 1000
+
   def main(args: Array[String]): Unit = {
 
     // Start the regular AMPS subscribers for console operations.
@@ -161,16 +163,79 @@ object TradeProcessingApp {
     println("=====================================")
   }
 
-  // Retrieve all trades.
+  // Retrieve all trades using pagination.
   private def retrieveAllTrades(): Unit = {
 
-    TradeController.handleGetAllTrades() match {
+    var currentPage = 1
+    var continueRetrieval = true
 
-      case Right(trades) =>
-        displayTrades(trades)
+    println("\n========== PAGINATED TRADE RETRIEVAL ==========")
+    println(s"Records per page: $PageSize")
 
-      case Left(error) =>
-        println("Retrieval failed: " + error)
+    while (continueRetrieval) {
+
+      TradeController.handleGetTradesPage(
+        currentPage,
+        PageSize
+      ) match {
+
+        case Right((trades, totalRecords)) =>
+
+          val totalPages =
+            if (totalRecords == 0) 0L
+            else (totalRecords + PageSize - 1) / PageSize
+
+          if (totalRecords == 0) {
+
+            println("\nNo trades found in the database.")
+            continueRetrieval = false
+
+          } else {
+
+            println("\n======================================")
+            println(s"              PAGE $currentPage / $totalPages")
+            println("======================================")
+
+            println(s"Total records in database: $totalRecords")
+            println(s"Records on this page: ${trades.size}")
+
+            displayTrades(trades)
+
+            println("\n========== RETRIEVAL OPTIONS ==========")
+            println("N - Next page")
+            println("P - Previous page")
+            println("Q - Return to main menu")
+            print("Choose an option: ")
+
+            Option(StdIn.readLine()).map(_.trim.toUpperCase) match {
+
+              case Some("N") =>
+                if (currentPage.toLong < totalPages) {
+                  currentPage += 1
+                } else {
+                  println("You are already on the last page.")
+                }
+
+              case Some("P") =>
+                if (currentPage > 1) {
+                  currentPage -= 1
+                } else {
+                  println("You are already on the first page.")
+                }
+
+              case Some("Q") =>
+                continueRetrieval = false
+                println("Returning to main menu...")
+
+              case _ =>
+                println("Invalid choice. Enter N, P or Q.")
+            }
+          }
+
+        case Left(error) =>
+          println("Retrieval failed: " + error)
+          continueRetrieval = false
+      }
     }
   }
 
@@ -213,10 +278,10 @@ object TradeProcessingApp {
     }
   }
 
-  // Process the 100,000-record CSV file.
+  // Process the CSV file.
   private def processCsvFile(): Unit = {
 
-    val filePath = "trades_100k.csv"
+    val filePath = "trades_100k_performance.csv"
     val publishBatchSize = 5000
 
     println("\n========== CSV TRADE PROCESSING ==========")
@@ -230,6 +295,7 @@ object TradeProcessingApp {
       )
 
       println("\nCSV processing completed.")
+
     } catch {
       case exception: Exception =>
         println("CSV processing failed: " + exception.getMessage)
@@ -248,7 +314,7 @@ object TradeProcessingApp {
 
     } else {
 
-      println(s"\nTotal trades found: ${trades.size}")
+      println(s"\nTotal trades displayed: ${trades.size}")
 
       trades.foreach { trade =>
 

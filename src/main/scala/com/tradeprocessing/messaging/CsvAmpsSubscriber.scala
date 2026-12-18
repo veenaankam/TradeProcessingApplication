@@ -118,6 +118,7 @@ object CsvAmpsSubscriber {
     var totalRejected = 0L
     var totalDuplicates = 0L
     var totalFailed = 0L
+    var totalDatabaseNanos = 0L
 
     var summaryPrinted = false
     var publisherStopped = false
@@ -204,6 +205,10 @@ object CsvAmpsSubscriber {
         println(s"Started at              : ${startTime.format(TimeFormatter)}")
         println(s"Finished at             : ${finishTime.format(TimeFormatter)}")
         println(s"Elapsed time            : $elapsedTime")
+
+        val databaseSeconds = totalDatabaseNanos / 1000000000.0
+        println(f"Database processing time: $databaseSeconds%.2f seconds")
+
         println("--------------------------------------------")
         println(s"Messages received       : $totalReceived")
         println(s"Malformed messages      : $totalMalformed")
@@ -250,6 +255,7 @@ object CsvAmpsSubscriber {
 
         val dbSeconds =
           (System.nanoTime() - dbStartNanos) / 1000000000.0
+        totalDatabaseNanos += System.nanoTime() - dbStartNanos
 
         if (responses.size != trades.size) {
           throw new IllegalStateException(
@@ -322,7 +328,7 @@ object CsvAmpsSubscriber {
         var completed = false
         var aborted = false
 
-        while (messageStream.hasNext() && !completed && !aborted) {
+        while (!completed && !aborted && messageStream.hasNext()) {
 
           checkPublisher()
 
@@ -398,12 +404,11 @@ object CsvAmpsSubscriber {
         }
 
       } finally {
-        println("[DEBUG] About to close CSV message stream.")
-
-        messageStream.close()
-
-        println("[DEBUG] CSV message stream closed.")
-      }
+      println(
+        "[CSV SUBSCRIBER] Finished reading the stream. " +
+          "The input client will be closed after the summary."
+      )
+    }
 
       println("\n[CSV SUBSCRIBER] Finished receiving messages.")
 

@@ -7,7 +7,7 @@ object CsvReaderCheck {
 
   def main(args: Array[String]): Unit = {
 
-    val filePath = "trades_100k.csv"
+    val filePath = "trades_100k_performance.csv"
     val batchSize = 5000
 
     var totalRows = 0

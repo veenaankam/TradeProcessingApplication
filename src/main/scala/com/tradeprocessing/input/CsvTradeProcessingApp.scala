@@ -7,7 +7,7 @@ object CsvTradeProcessingApp {
 
   def main(args: Array[String]): Unit = {
 
-    val filePath = "trades_100k.csv"
+    val filePath = "trades_100k_performance.csv"
 
     val publishBatchSize = 5000
 
